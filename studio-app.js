@@ -1,318 +1,96 @@
-/* Card Deck Studio — Toy Block Controller
- * Connects deck state, per-card/suit/all photo uploads, 3D magician animations,
- * folding tuck box finale, All-Cards browser, Box Die-Line net, and 300 PPI Export.
+/* Card Deck Studio V2 — Zero-Scroll Toy Block Controller
+ * Exact City Gift Studio 2-tier bottom rail + sub-drawer pattern,
+ * Direct flat 2D photo slot editor (drag pan + center snap + Front/Back + Apply to All 52),
+ * Independent 6-side layered Tuck Box customizer with auto-orbiting 3D camera,
+ * True top-entry physics Box Pack Finale + Duplex 300 PPI Export.
  */
 import {
-  buildDeckCards,
-  BACK_TEMPLATES,
-  FRONT_STYLES,
-  BOX_TEMPLATES,
-  COLOR_PALETTES,
-  FINISH_TYPES,
-  PHOTO_FRAMES,
-} from './deck-data.js?v=1';
+  buildDeckCards, TEMPLATES, FRAME_SLOTS, ICON_POSITIONS,
+  FRONT_STYLES, COLOR_PALETTES, FINISH_TYPES, BOX_PANELS,
+  createDefaultBoxPanels,
+} from './deck-data.js?v=3';
 import {
-  renderCardFront,
-  renderCardBack,
-  renderBoxDieLineNet,
-} from './card-renderer.js?v=2';
+  renderCardFront, renderCardBack, renderBoxDieLineNet,
+  getResolvedBackPhoto, getResolvedFrontPhoto,
+} from './card-renderer.js?v=3';
 import {
-  PRINT_SHEETS,
-  renderDeckSheet,
-  pngWithDpi,
-  downloadBlob,
-  zipAndDownload,
-} from './export-engine.js?v=1';
-import { createDeckScene } from './scene-3d.js?v=2';
+  PRINT_SHEETS, renderDeckSheet, pngWithDpi, downloadBlob, zipAndDownload,
+} from './export-engine.js?v=3';
+import { createDeckScene } from './scene-3d.js?v=4';
 
 const $ = id => document.getElementById(id);
 
 const state = {
   includeJokers: false,
   finish: 'linen',
-  viewMode: '3d', // '3d' | 'grid' | 'net'
+  viewMode: '3d',    // '3d' | 'edit' | 'grid' | 'net'
+  editSide: 'back',  // 'back' | 'front'
   gridSide: 'front',
   suitFilter: 'all',
   selectedIndex: 0,
-  backScope: 'all',  // 'all' | 'suit' | 'card'
-  frontScope: 'card', // 'card' | 'all'
+  activeRail: 'back', // 'back' | 'front' | 'edit' | 'box' | 'magic'
+  activeSub: 'design',
+  drawerOpen: true,
+  activeBoxPanel: 'front',
   back: {
     template: 'mandala',
     palette: 'navy',
     whiteBorder: true,
     photoFrame: 'rounded',
-    photoZoom: 1.0,
-    panX: 0,
-    panY: 0,
     text: 'ROYAL 2027',
   },
   front: {
     style: 'royal',
     photoFrame: 'rounded',
-    photoZoom: 1.0,
+    iconPos: 'bottom',
     caption: '',
   },
-  box: {
-    template: 'mandala',
-    palette: 'navy',
-    title: 'ROYAL DECK',
-    subtitle: 'CUSTOM EDITION',
-    footer: '52 PLAYING CARDS',
-    spine: 'CITY GIFT STUDIO',
-  },
-  backPhotos: {
-    all: null,
-    bySuit: {},
-    byCard: {},
-  },
-  frontPhotos: {
-    all: null,
-    byCard: {},
-  },
-  boxPhoto: null,
-  export: {
-    side: 'front', // 'front' | 'back' | 'box'
-    sheetId: 's12x18',
-    pageIdx: 0,
-    cropMarks: true,
-  },
+  boxPanels: createDefaultBoxPanels(),
+  backPhotos: { all: null, bySuit: {}, byCard: {} },
+  frontPhotos: { all: null, byCard: {} },
+  export: { side: 'front', sheetId: 's12x18', pageIdx: 0, cropMarks: true },
 };
 
 let cards = buildDeckCards(state.includeJokers);
 let scene3d = null;
 let finaleTimer = null;
 
-function activeCard() {
-  return cards[state.selectedIndex] || cards[0];
-}
+function activeCard() { return cards[state.selectedIndex] || cards[0]; }
 
 function showToast(msg) {
   const el = $('toast');
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 2100);
 }
 
-function renderCardForExport(card, side, w, h) {
-  return side === 'back' ? renderCardBack(card, state, w, h) : renderCardFront(card, state, w, h);
+function getActivePhotoObj(side = state.editSide, card = activeCard()) {
+  if (side === 'box') return state.boxPanels[state.activeBoxPanel].photo;
+  return side === 'back' ? getResolvedBackPhoto(card, state) : getResolvedFrontPhoto(card, state);
 }
 
-// ---------- UI BUILDERS ----------
-function buildOptionGrids() {
-  // Back templates
-  $('backTplGrid').innerHTML = BACK_TEMPLATES.map(t =>
-    `<button class="cd-chip ${t.id === state.back.template ? 'active' : ''}" data-btpl="${t.id}" type="button" style="--cc:var(--violet);--cs:var(--violet-s)">${t.name}<small>${t.tag}</small></button>`
-  ).join('');
-  $('backTplGrid').querySelectorAll('[data-btpl]').forEach(b => b.onclick = () => {
-    state.back.template = b.dataset.btpl;
-    scene3d?.refreshAllBacks(state);
-    buildOptionGrids();
-    if (state.viewMode === 'grid') renderCardsGrid();
-  });
-
-  // Back palettes
-  $('backPalRow').innerHTML = COLOR_PALETTES.map(p =>
-    `<button class="cd-pal-btn ${p.id === state.back.palette ? 'active' : ''}" data-bpal="${p.id}" type="button" title="${p.name}" style="background:${p.primary};--foil:${p.foil}" aria-label="${p.name}"></button>`
-  ).join('');
-  $('backPalRow').querySelectorAll('[data-bpal]').forEach(b => b.onclick = () => {
-    state.back.palette = b.dataset.bpal;
-    scene3d?.refreshAllBacks(state);
-    buildOptionGrids();
-    if (state.viewMode === 'grid') renderCardsGrid();
-  });
-
-  // Back photo frames
-  $('backFrameGrid').innerHTML = PHOTO_FRAMES.map(f =>
-    `<button class="cd-chip ${f.id === state.back.photoFrame ? 'active' : ''}" data-bframe="${f.id}" type="button" style="--cc:var(--violet);--cs:var(--violet-s)">${f.name}</button>`
-  ).join('');
-  $('backFrameGrid').querySelectorAll('[data-bframe]').forEach(b => b.onclick = () => {
-    state.back.photoFrame = b.dataset.bframe;
-    scene3d?.refreshAllBacks(state);
-    buildOptionGrids();
-    if (state.viewMode === 'grid') renderCardsGrid();
-  });
-
-  // Front styles
-  $('frontStyleGrid').innerHTML = FRONT_STYLES.map(s =>
-    `<button class="cd-chip ${s.id === state.front.style ? 'active' : ''}" data-fstyle="${s.id}" type="button" style="--cc:var(--coral);--cs:var(--coral-s)">${s.name}</button>`
-  ).join('');
-  $('frontStyleGrid').querySelectorAll('[data-fstyle]').forEach(b => b.onclick = () => {
-    state.front.style = b.dataset.fstyle;
-    scene3d?.refreshAllFronts(state);
-    buildOptionGrids();
-    if (state.viewMode === 'grid') renderCardsGrid();
-  });
-
-  // Front photo frames
-  $('frontFrameGrid').innerHTML = PHOTO_FRAMES.filter(f => f.id !== 'bleed').map(f =>
-    `<button class="cd-chip ${f.id === state.front.photoFrame ? 'active' : ''}" data-fframe="${f.id}" type="button" style="--cc:var(--coral);--cs:var(--coral-s)">${f.name}</button>`
-  ).join('');
-  $('frontFrameGrid').querySelectorAll('[data-fframe]').forEach(b => b.onclick = () => {
-    state.front.photoFrame = b.dataset.fframe;
-    scene3d?.refreshAllFronts(state);
-    buildOptionGrids();
-    if (state.viewMode === 'grid') renderCardsGrid();
-  });
-
-  // Cardstock Finish
-  $('finishGrid').innerHTML = FINISH_TYPES.map(f =>
-    `<button class="cd-chip ${f.id === state.finish ? 'active' : ''}" data-fin="${f.id}" type="button" style="--cc:var(--teal);--cs:var(--teal-s)">${f.name.split(' ')[0]}</button>`
-  ).join('');
-  $('finishGrid').querySelectorAll('[data-fin]').forEach(b => b.onclick = () => {
-    state.finish = b.dataset.fin;
-    scene3d?.refreshAllFronts(state);
-    scene3d?.refreshAllBacks(state);
-    scene3d?.refreshBoxTextures(state);
-    buildOptionGrids();
-    if (state.viewMode === 'grid') renderCardsGrid();
-  });
-
-  // Box templates
-  $('boxTplGrid').innerHTML = BOX_TEMPLATES.map(t =>
-    `<button class="cd-chip ${t.id === state.box.template ? 'active' : ''}" data-boxtpl="${t.id}" type="button" style="--cc:var(--amber);--cs:var(--amber-s)">${t.name}</button>`
-  ).join('');
-  $('boxTplGrid').querySelectorAll('[data-boxtpl]').forEach(b => b.onclick = () => {
-    state.box.template = b.dataset.boxtpl;
-    scene3d?.refreshBoxTextures(state);
-    buildOptionGrids();
-    if (state.viewMode === 'net') renderNetPreview();
-  });
-
-  // Box palettes
-  $('boxPalRow').innerHTML = COLOR_PALETTES.map(p =>
-    `<button class="cd-pal-btn ${p.id === state.box.palette ? 'active' : ''}" data-boxpal="${p.id}" type="button" title="${p.name}" style="background:${p.primary};--foil:${p.foil}" aria-label="${p.name}"></button>`
-  ).join('');
-  $('boxPalRow').querySelectorAll('[data-boxpal]').forEach(b => b.onclick = () => {
-    state.box.palette = b.dataset.boxpal;
-    scene3d?.refreshBoxTextures(state);
-    buildOptionGrids();
-    if (state.viewMode === 'net') renderNetPreview();
-  });
-}
-
-function updateCardBadge() {
-  const c = activeCard();
-  if (!c) return;
-  $('activeCardBadge').textContent = `${c.label} · ${state.selectedIndex + 1}/${cards.length}`;
-  $('deckCountSub').textContent = `${cards.length} Playing Cards · Tuck Box`;
-  $('btnJumpJoker').classList.toggle('hidden', !state.includeJokers);
-}
-
-function updateModeButtons(m) {
-  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
-  $('btnWaveFlip').classList.toggle('hidden', m === 'box');
-  $('btnLidToggle').classList.toggle('hidden', m !== 'box');
-  const label = { stack: 'Stack', fan: 'Fan', spread: '52 Ribbon Spread', shuffle: 'Riffle Shuffle', box: 'Tuck Box' }[m] || m;
-  $('statusPill').textContent = `${label} · ${cards.length} Cards`;
-}
-
-function setMode(m, opts) {
-  scene3d?.setMode(m, opts);
-  updateModeButtons(m);
-}
-
-function setViewMode(vm) {
-  state.viewMode = vm;
-  $('view3dWrap').classList.toggle('hidden', vm !== '3d');
-  $('viewGridWrap').classList.toggle('hidden', vm !== 'grid');
-  $('viewNetWrap').classList.toggle('hidden', vm !== 'net');
-  $('btnView3d').classList.toggle('active', vm === '3d');
-  $('btnViewGrid').classList.toggle('active', vm === 'grid');
-  $('btnViewNet').classList.toggle('active', vm === 'net');
-  if (vm === 'grid') renderCardsGrid();
-  if (vm === 'net') renderNetPreview();
-}
-
-function renderCardsGrid() {
-  const grid = $('cardsGrid');
-  grid.innerHTML = '';
-  const filtered = cards.map((c, idx) => ({ c, idx }))
-    .filter(({ c }) => state.suitFilter === 'all' || c.suit === state.suitFilter);
-
-  for (const { c, idx } of filtered) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `cd-thumb ${idx === state.selectedIndex ? 'active' : ''}`;
-    const cv = state.gridSide === 'back'
-      ? renderCardBack(c, state, 140, 196)
-      : renderCardFront(c, state, 140, 196);
-    const lbl = document.createElement('span');
-    lbl.textContent = c.label;
-    btn.append(cv, lbl);
-    btn.onclick = () => {
-      state.selectedIndex = idx;
-      scene3d?.setSelectedIndex(idx, state.gridSide === 'back');
-      updateCardBadge();
-      setViewMode('3d');
-      setMode('stack');
-      showToast(`Selected ${c.label} — ready to customize!`);
-    };
-    grid.appendChild(btn);
+function ensureEditablePhotoObj(side = state.editSide, card = activeCard()) {
+  if (side === 'back') {
+    let p = state.backPhotos.byCard[card.id];
+    if (!p) {
+      const base = getResolvedBackPhoto(card, state);
+      if (!base) return null;
+      p = { ...base };
+      state.backPhotos.byCard[card.id] = p;
+    }
+    return p;
   }
-}
-
-function renderNetPreview() {
-  const netCv = renderBoxDieLineNet(state, 100);
-  const dst = $('netPreviewCanvas');
-  dst.width = netCv.width;
-  dst.height = netCv.height;
-  dst.getContext('2d').drawImage(netCv, 0, 0);
-}
-
-// ---------- EXPORT FINALE ANIMATION + MODAL ----------
-function updateExportPreview() {
-  const ex = state.export;
-  document.querySelectorAll('[data-expside]').forEach(b => b.classList.toggle('active', b.dataset.expside === ex.side));
-  $('expSheetRow').classList.toggle('hidden', ex.side === 'box');
-  $('expSheetNav').classList.toggle('hidden', ex.side === 'box');
-
-  const dst = $('expPreviewCanvas');
-  if (ex.side === 'box') {
-    const netCv = renderBoxDieLineNet(state, 110);
-    dst.width = netCv.width;
-    dst.height = netCv.height;
-    dst.getContext('2d').drawImage(netCv, 0, 0);
-    $('expStats').textContent = `Poker Tuck Box Flat Net · ${state.includeJokers ? '54' : '52'}-Card Depth · Cut + Crease Lines`;
-    return;
+  let p = state.frontPhotos.byCard[card.id];
+  if (!p) {
+    const base = getResolvedFrontPhoto(card, state);
+    if (!base) return null;
+    p = { ...base };
+    state.frontPhotos.byCard[card.id] = p;
   }
-
-  const spec = PRINT_SHEETS[ex.sheetId];
-  const totalPages = Math.ceil(cards.length / (spec.cols * spec.rows));
-  ex.pageIdx = Math.min(ex.pageIdx, totalPages - 1);
-
-  const sheetCv = renderDeckSheet(cards, ex.sheetId, ex.pageIdx, ex.side, 64, renderCardForExport, { cropMarks: ex.cropMarks });
-  dst.width = sheetCv.width;
-  dst.height = sheetCv.height;
-  dst.getContext('2d').drawImage(sheetCv, 0, 0);
-
-  $('expStats').textContent = `${ex.side === 'back' ? 'Back (Duplex Mirrored)' : 'Front'} Sheet ${ex.pageIdx + 1}/${totalPages} · ${spec.name} · ${cards.length} Cards`;
-  $('expPageLbl').textContent = `Sheet ${ex.pageIdx + 1} / ${totalPages}`;
-  $('expPrev').disabled = ex.pageIdx <= 0;
-  $('expNext').disabled = ex.pageIdx >= totalPages - 1;
+  return p;
 }
 
-function openExportDialogNow() {
-  $('finaleBanner').classList.add('hidden');
-  clearTimeout(finaleTimer);
-  updateExportPreview();
-  if (!$('exportDialog').open) $('exportDialog').showModal();
-}
-
-function runExportWithBoxFinale() {
-  setViewMode('3d');
-  $('finaleBanner').classList.remove('hidden');
-  $('finaleText').textContent = `Folding Box & Filling ${cards.length} Cards…`;
-  setMode('box', {
-    autoPlay: true,
-    onComplete: () => {
-      $('finaleText').textContent = `Packed ${cards.length} / ${cards.length} Cards!`;
-      finaleTimer = setTimeout(openExportDialogNow, 450);
-    },
-  });
-}
-
-// ---------- PHOTO UPLOAD HELPER ----------
 function readImageFile(file, cb) {
   const r = new FileReader();
   r.onload = () => {
@@ -323,50 +101,559 @@ function readImageFile(file, cb) {
   r.readAsDataURL(file);
 }
 
-// ---------- EVENT BINDINGS ----------
+// ---------- SUB-DRAWER CONFIG (ZERO VERTICAL SCROLL!) ----------
+const SUB_TABS = {
+  back:  [{ id: 'design', lbl: 'Design' }, { id: 'color', lbl: 'Color' }, { id: 'photo', lbl: 'Photo' }, { id: 'frame', lbl: 'Frame' }, { id: 'text', lbl: 'Text' }],
+  front: [{ id: 'style', lbl: 'Style' }, { id: 'photo', lbl: 'Photo' }, { id: 'icon', lbl: 'Icon' }, { id: 'finish', lbl: 'Finish' }, { id: 'deck', lbl: 'Deck' }],
+  edit:  [{ id: 'zoom', lbl: 'Zoom/Rot' }, { id: 'frame', lbl: 'Slot' }, { id: 'apply', lbl: 'Apply' }],
+  box:   [{ id: 'panel', lbl: 'Side (6)' }, { id: 'design', lbl: 'Design' }, { id: 'frame', lbl: 'Frame' }, { id: 'photo', lbl: 'Photo' }, { id: 'text', lbl: 'Text' }, { id: 'color', lbl: 'Color' }],
+  magic: [{ id: 'modes', lbl: 'Show' }, { id: 'actions', lbl: 'Tricks' }],
+};
+
+function renderSubDrawer() {
+  const drawer = $('subDrawer');
+  drawer.classList.toggle('hidden', !state.drawerOpen);
+  if (!state.drawerOpen) return;
+
+  const rail = state.activeRail;
+  const tabs = SUB_TABS[rail] || [];
+  if (!tabs.some(t => t.id === state.activeSub)) state.activeSub = tabs[0].id;
+
+  const cat = $('subCatScroll');
+  cat.innerHTML = tabs.map(t =>
+    `<button class="cd-cat-ico ${t.id === state.activeSub ? 'active' : ''}" data-sub="${t.id}" type="button">${t.lbl}</button>`
+  ).join('');
+  cat.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => {
+    state.activeSub = b.dataset.sub;
+    renderSubDrawer();
+  });
+
+  const body = $('subBody');
+  body.innerHTML = '';
+
+  const addOpt = (label, sub, active, cls, onClick) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cd-pill-opt ${cls || ''} ${active ? 'active' : ''}`;
+    btn.innerHTML = sub ? `${label}<small>${sub}</small>` : label;
+    btn.onclick = onClick;
+    body.appendChild(btn);
+  };
+
+  const addBtn = (label, cls, onClick) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cd-act-btn ${cls}`;
+    btn.textContent = label;
+    btn.onclick = onClick;
+    body.appendChild(btn);
+  };
+
+  const addPalettes = (cur, onPick) => {
+    for (const p of COLOR_PALETTES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `cd-swatch ${p.id === cur ? 'active' : ''}`;
+      b.title = p.name;
+      b.style.background = p.primary;
+      b.style.setProperty('--foil', p.foil);
+      b.onclick = () => onPick(p.id);
+      body.appendChild(b);
+    }
+  };
+
+  const addSlider = (label, min, max, step, val, fmt, onInput) => {
+    const wrap = document.createElement('label');
+    wrap.className = 'cd-inline-slider';
+    const sp = document.createElement('span');
+    sp.textContent = `${label} ${fmt(val)}`;
+    const inp = document.createElement('input');
+    inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step; inp.value = val;
+    inp.oninput = e => { const v = +e.target.value; sp.textContent = `${label} ${fmt(v)}`; onInput(v); };
+    wrap.append(sp, inp);
+    body.appendChild(wrap);
+  };
+
+  const sub = state.activeSub;
+
+  // ---- BACK ----
+  if (rail === 'back') {
+    if (sub === 'design') {
+      TEMPLATES.forEach(t => addOpt(t.name, t.tag, state.back.template === t.id, '', () => {
+        state.back.template = t.id;
+        scene3d?.refreshAllBacks(state);
+        renderSubDrawer();
+        if (state.viewMode === 'edit') renderEditCanvas();
+        if (state.viewMode === 'grid') renderCardsGrid();
+      }));
+    } else if (sub === 'color') {
+      addPalettes(state.back.palette, id => {
+        state.back.palette = id;
+        scene3d?.refreshAllBacks(state);
+        renderSubDrawer();
+        if (state.viewMode === 'edit') renderEditCanvas();
+      });
+      const lbl = document.createElement('label');
+      lbl.className = 'cd-check';
+      lbl.innerHTML = `<input type="checkbox" ${state.back.whiteBorder ? 'checked' : ''} /> Margin`;
+      lbl.querySelector('input').onchange = e => { state.back.whiteBorder = e.target.checked; scene3d?.refreshAllBacks(state); if (state.viewMode === 'edit') renderEditCanvas(); };
+      body.appendChild(lbl);
+    } else if (sub === 'photo') {
+      addBtn('＋ Upload Back Photo', 'violet', () => { state.editSide = 'back'; $('cardPhotoInput').click(); });
+      addBtn('Open Photo Editor', 'blue', () => { state.editSide = 'back'; setViewMode('edit'); });
+      addBtn('Clear All', 'coral', () => { state.backPhotos = { all: null, bySuit: {}, byCard: {} }; scene3d?.refreshAllBacks(state); renderEditCanvas(); showToast('Cleared back photos'); });
+    } else if (sub === 'frame') {
+      FRAME_SLOTS.forEach(f => addOpt(f.name, '', state.back.photoFrame === f.id, '', () => {
+        state.back.photoFrame = f.id;
+        scene3d?.refreshAllBacks(state);
+        renderSubDrawer();
+        if (state.viewMode === 'edit') renderEditCanvas();
+      }));
+    } else if (sub === 'text') {
+      const inp = document.createElement('input');
+      inp.className = 'cd-input'; inp.maxLength = 20; inp.placeholder = 'Back monogram (e.g. ROYAL 2027)'; inp.value = state.back.text;
+      inp.oninput = e => { state.back.text = e.target.value; scene3d?.refreshAllBacks(state); if (state.viewMode === 'edit') renderEditCanvas(); };
+      body.appendChild(inp);
+    }
+  }
+
+  // ---- FRONT ----
+  else if (rail === 'front') {
+    if (sub === 'style') {
+      FRONT_STYLES.forEach(s => addOpt(s.name, '', state.front.style === s.id, 'coral', () => {
+        state.front.style = s.id;
+        scene3d?.refreshAllFronts(state);
+        renderSubDrawer();
+        if (state.viewMode === 'edit') renderEditCanvas();
+      }));
+    } else if (sub === 'photo') {
+      addBtn('＋ Front Center Photo', 'coral', () => { state.editSide = 'front'; $('cardPhotoInput').click(); });
+      addBtn('Adjust in Editor', 'blue', () => { state.editSide = 'front'; setViewMode('edit'); });
+      addBtn('Remove', 'amber', () => { delete state.frontPhotos.byCard[activeCard().id]; scene3d?.refreshSingleCard(activeCard().id, state); renderEditCanvas(); showToast('Removed photo'); });
+    } else if (sub === 'icon') {
+      ICON_POSITIONS.forEach(p => addOpt(p.name, '', state.front.iconPos === p.id, 'coral', () => {
+        state.front.iconPos = p.id;
+        scene3d?.refreshAllFronts(state);
+        renderSubDrawer();
+        if (state.viewMode === 'edit') renderEditCanvas();
+      }));
+      FRAME_SLOTS.filter(f => f.id !== 'bleed').forEach(f => addOpt(f.name, 'Slot', state.front.photoFrame === f.id, '', () => {
+        state.front.photoFrame = f.id;
+        scene3d?.refreshAllFronts(state);
+        renderSubDrawer();
+        if (state.viewMode === 'edit') renderEditCanvas();
+      }));
+    } else if (sub === 'finish') {
+      FINISH_TYPES.forEach(f => addOpt(f.name, 'Cardstock', state.finish === f.id, 'teal', () => {
+        state.finish = f.id;
+        scene3d?.refreshAllFronts(state); scene3d?.refreshAllBacks(state); scene3d?.refreshBoxTextures(state);
+        renderSubDrawer();
+      }));
+    } else if (sub === 'deck') {
+      const lbl = document.createElement('label');
+      lbl.className = 'cd-check';
+      lbl.innerHTML = `<input type="checkbox" ${state.includeJokers ? 'checked' : ''} /> +2 Jokers (54 Cards)`;
+      lbl.querySelector('input').onchange = e => {
+        state.includeJokers = e.target.checked;
+        cards = buildDeckCards(state.includeJokers);
+        state.boxPanels.back.sub = `${cards.length} PLAYING CARDS`;
+        scene3d?.rebuildDeck(cards, state);
+        updateBadges();
+        showToast(state.includeJokers ? '54-Card Deck' : '52-Card Deck');
+      };
+      body.appendChild(lbl);
+      const cap = document.createElement('input');
+      cap.className = 'cd-input'; cap.maxLength = 22; cap.placeholder = 'Bottom caption'; cap.value = state.front.caption;
+      cap.oninput = e => { state.front.caption = e.target.value; scene3d?.refreshAllFronts(state); };
+      body.appendChild(cap);
+    }
+  }
+
+  // ---- PHOTO EDIT ----
+  else if (rail === 'edit') {
+    const pObj = getActivePhotoObj(state.editSide);
+    if (sub === 'zoom') {
+      if (!pObj) {
+        addBtn(`＋ Upload ${state.editSide === 'back' ? 'Back' : 'Front'} Photo`, 'coral', () => $('cardPhotoInput').click());
+      } else {
+        addSlider('Zoom', 0.7, 2.6, 0.05, pObj.zoom ?? 1, v => `${Math.round(v * 100)}%`, v => {
+          const e = ensureEditablePhotoObj(); if (!e) return; e.zoom = v; syncEditedCard();
+        });
+        addSlider('Rot', -180, 180, 1, pObj.rot ?? 0, v => `${v}°`, v => {
+          const e = ensureEditablePhotoObj(); if (!e) return; e.rot = v; syncEditedCard();
+        });
+      }
+    } else if (sub === 'frame') {
+      const target = state.editSide === 'back' ? state.back : state.front;
+      FRAME_SLOTS.forEach(f => addOpt(f.name, '', target.photoFrame === f.id, '', () => {
+        target.photoFrame = f.id;
+        syncEditedCard(true);
+        renderSubDrawer();
+      }));
+    } else if (sub === 'apply') {
+      addBtn(`Only ${activeCard().label}`, 'blue', () => showToast(`Saved on ${activeCard().label}`));
+      addBtn('Apply This Suit', 'violet', applyActivePhotoToSuit);
+      addBtn('Apply All 52 Cards', 'teal', applyActivePhotoToAll);
+    }
+  }
+
+  // ---- BOX (6 INDEPENDENT RECTANGLES!) ----
+  else if (rail === 'box') {
+    const bp = state.boxPanels[state.activeBoxPanel];
+    if (sub === 'panel') {
+      BOX_PANELS.forEach(p => addOpt(p.label, state.boxPanels[p.id].photo ? '★ Photo' : '', state.activeBoxPanel === p.id, 'amber', () => {
+        state.activeBoxPanel = p.id;
+        setViewMode('3d');
+        scene3d?.focusBoxPanel(p.id);
+        updateModeUI('box');
+        renderSubDrawer();
+      }));
+      addBtn('Match All 6', 'amber', () => {
+        for (const k of Object.keys(state.boxPanels)) {
+          if (k === state.activeBoxPanel) continue;
+          state.boxPanels[k].template = bp.template;
+          state.boxPanels[k].palette = bp.palette;
+          state.boxPanels[k].frame = bp.frame;
+        }
+        scene3d?.refreshBoxTextures(state);
+        showToast('Matched template & colour on all 6 sides!');
+      });
+    } else if (sub === 'design') {
+      TEMPLATES.forEach(t => addOpt(t.name, t.tag, bp.template === t.id, 'amber', () => {
+        bp.template = t.id; scene3d?.refreshBoxTextures(state); renderSubDrawer(); if (state.viewMode === 'net') renderNetPreview();
+      }));
+    } else if (sub === 'frame') {
+      FRAME_SLOTS.forEach(f => addOpt(f.name, '', bp.frame === f.id, 'amber', () => {
+        bp.frame = f.id; scene3d?.refreshBoxTextures(state); renderSubDrawer(); if (state.viewMode === 'net') renderNetPreview();
+      }));
+    } else if (sub === 'photo') {
+      addBtn(`＋ ${state.activeBoxPanel.toUpperCase()} Photo`, 'amber', () => $('boxPhotoInput').click());
+      if (bp.photo) {
+        addSlider('Zoom', 0.8, 2.4, 0.05, bp.photo.zoom ?? 1, v => `${Math.round(v * 100)}%`, v => {
+          bp.photo.zoom = v; scene3d?.refreshBoxTextures(state); if (state.viewMode === 'net') renderNetPreview();
+        });
+        addBtn('Clear', 'coral', () => { bp.photo = null; scene3d?.refreshBoxTextures(state); renderSubDrawer(); if (state.viewMode === 'net') renderNetPreview(); });
+      }
+      addBtn('Open/Close Lid', 'blue', () => { setViewMode('3d'); scene3d?.toggleBoxLid(); updateModeUI('box'); });
+    } else if (sub === 'text') {
+      const i1 = document.createElement('input');
+      i1.className = 'cd-input'; i1.maxLength = 22; i1.placeholder = `${state.activeBoxPanel} title`; i1.value = bp.title;
+      i1.oninput = e => { bp.title = e.target.value; scene3d?.refreshBoxTextures(state); if (state.viewMode === 'net') renderNetPreview(); };
+      const i2 = document.createElement('input');
+      i2.className = 'cd-input'; i2.maxLength = 24; i2.placeholder = 'Subtitle'; i2.value = bp.sub;
+      i2.oninput = e => { bp.sub = e.target.value; scene3d?.refreshBoxTextures(state); if (state.viewMode === 'net') renderNetPreview(); };
+      body.append(i1, i2);
+    } else if (sub === 'color') {
+      addPalettes(bp.palette, id => {
+        bp.palette = id; scene3d?.refreshBoxTextures(state); renderSubDrawer(); if (state.viewMode === 'net') renderNetPreview();
+      });
+    }
+  }
+
+  // ---- MAGIC ----
+  else if (rail === 'magic') {
+    if (sub === 'modes') {
+      [['fan', 'Fan Arc'], ['stack', 'Stack'], ['spread', '52 Ribbon'], ['shuffle', 'Riffle Shuffle'], ['box', 'Box Pack']].forEach(([m, lbl]) => {
+        addOpt(lbl, '', scene3d?.getMode() === m, 'teal', () => {
+          setViewMode('3d');
+          scene3d?.setMode(m, { autoPlay: true });
+          updateModeUI(m);
+          renderSubDrawer();
+        });
+      });
+    } else {
+      addBtn('Domino Wave Flip ↻', 'coral', () => { setViewMode('3d'); updateModeUI('spread'); scene3d?.triggerWaveFlip(); });
+      addBtn('Pack 52 Top-Entry', 'amber', () => { setViewMode('3d'); scene3d?.setMode('box', { autoPlay: true }); updateModeUI('box'); });
+      addBtn('Open / Close Lid', 'blue', () => { setViewMode('3d'); scene3d?.toggleBoxLid(); updateModeUI('box'); });
+    }
+  }
+}
+
+// ---------- DIRECT 2D PHOTO SLOT EDITOR (DRAG PAN + MAGNETIC CENTER SNAP!) ----------
+function syncEditedCard(all = false) {
+  if (all) {
+    state.editSide === 'back' ? scene3d?.refreshAllBacks(state) : scene3d?.refreshAllFronts(state);
+  } else {
+    scene3d?.refreshSingleCard(activeCard().id, state);
+  }
+  renderEditCanvas();
+  if (state.viewMode === 'grid') renderCardsGrid();
+}
+
+function applyActivePhotoToSuit() {
+  const c = activeCard();
+  const p = getActivePhotoObj(state.editSide, c);
+  if (!p) return showToast('Upload a photo first');
+  if (state.editSide === 'back') {
+    state.backPhotos.bySuit[c.suit] = { ...p };
+    delete state.backPhotos.byCard[c.id];
+    scene3d?.refreshAllBacks(state);
+    showToast(`Applied to all ${c.suit} cards!`);
+  } else {
+    cards.filter(x => x.suit === c.suit).forEach(x => { state.frontPhotos.byCard[x.id] = { ...p }; });
+    scene3d?.refreshAllFronts(state);
+    showToast(`Applied front photo to ${c.suit}!`);
+  }
+  renderEditCanvas();
+}
+
+function applyActivePhotoToAll() {
+  const p = getActivePhotoObj(state.editSide);
+  if (!p) return showToast('Upload a photo first');
+  if (state.editSide === 'back') {
+    state.backPhotos = { all: { ...p }, bySuit: {}, byCard: {} };
+    scene3d?.refreshAllBacks(state);
+  } else {
+    state.frontPhotos = { all: { ...p }, byCard: {} };
+    scene3d?.refreshAllFronts(state);
+  }
+  showToast(`Applied to ALL ${cards.length} cards!`);
+  renderEditCanvas();
+}
+
+function renderEditCanvas() {
+  const c = activeCard();
+  $('editCardBadge').textContent = c.label;
+  $('btnEditFront').classList.toggle('active', state.editSide === 'front');
+  $('btnEditBack').classList.toggle('active', state.editSide === 'back');
+  const src = state.editSide === 'back' ? renderCardBack(c, state, 420, 588) : renderCardFront(c, state, 420, 588);
+  const dst = $('editCardCanvas');
+  const ctx = dst.getContext('2d');
+  ctx.clearRect(0, 0, dst.width, dst.height);
+  ctx.drawImage(src, 0, 0);
+}
+
+// Drag-to-pan with Magnetic Center Snap guidelines!
+const editCv = $('editCardCanvas');
+let editDrag = null;
+editCv.addEventListener('pointerdown', e => {
+  const p = getActivePhotoObj(state.editSide);
+  if (!p) return;
+  e.preventDefault();
+  editCv.setPointerCapture(e.pointerId);
+  const owned = ensureEditablePhotoObj();
+  editDrag = { sx: e.clientX, sy: e.clientY, ox: owned.panX ?? 0, oy: owned.panY ?? 0, p: owned };
+});
+editCv.addEventListener('pointermove', e => {
+  if (!editDrag) return;
+  const r = editCv.getBoundingClientRect();
+  let nx = Math.max(-1, Math.min(1, editDrag.ox + ((e.clientX - editDrag.sx) / r.width) * 1.9));
+  let ny = Math.max(-1, Math.min(1, editDrag.oy + ((e.clientY - editDrag.sy) / r.height) * 1.9));
+  const snapX = Math.abs(nx) < 0.045;
+  const snapY = Math.abs(ny) < 0.045;
+  if (snapX) nx = 0;
+  if (snapY) ny = 0;
+  $('snapV').classList.toggle('hidden', !snapX);
+  $('snapH').classList.toggle('hidden', !snapY);
+  editDrag.p.panX = nx;
+  editDrag.p.panY = ny;
+  renderEditCanvas();
+});
+const endEditDrag = () => {
+  if (!editDrag) return;
+  editDrag = null;
+  $('snapH').classList.add('hidden');
+  $('snapV').classList.add('hidden');
+  scene3d?.refreshSingleCard(activeCard().id, state);
+};
+editCv.addEventListener('pointerup', endEditDrag);
+editCv.addEventListener('pointercancel', endEditDrag);
+
+// ---------- VIEWS & BADGES ----------
+function updateBadges() {
+  const c = activeCard();
+  $('activeCardBadge').textContent = `${c.label} · ${state.selectedIndex + 1}/${cards.length}`;
+  $('editCardBadge').textContent = c.label;
+  $('deckCountSub').textContent = `${cards.length} Cards · Tuck Box`;
+}
+
+function updateModeUI(m) {
+  $('btnWaveQuick').classList.toggle('hidden', m === 'box');
+  $('btnLidQuick').classList.toggle('hidden', m !== 'box');
+  const lbl = { stack: 'Stack', fan: 'Fan', spread: 'Ribbon', shuffle: 'Shuffle', box: 'Tuck Box' }[m] || m;
+  $('statusPill').textContent = `${lbl} · ${cards.length}`;
+}
+
+function setViewMode(vm) {
+  state.viewMode = vm;
+  $('view3dWrap').classList.toggle('hidden', vm !== '3d');
+  $('viewEditWrap').classList.toggle('hidden', vm !== 'edit');
+  $('viewGridWrap').classList.toggle('hidden', vm !== 'grid');
+  $('viewNetWrap').classList.toggle('hidden', vm !== 'net');
+  $('btnView3d').classList.toggle('active', vm === '3d');
+  $('btnViewEdit').classList.toggle('active', vm === 'edit');
+  $('btnViewGrid').classList.toggle('active', vm === 'grid');
+  $('btnViewNet').classList.toggle('active', vm === 'net');
+  if (vm === 'edit') renderEditCanvas();
+  if (vm === 'grid') renderCardsGrid();
+  if (vm === 'net') renderNetPreview();
+}
+
+function selectRail(railId) {
+  state.activeRail = railId;
+  state.drawerOpen = true;
+  document.querySelectorAll('[data-rail]').forEach(b => b.classList.toggle('active', b.dataset.rail === railId));
+  if (railId === 'edit') setViewMode('edit');
+  else if (railId === 'box') { setViewMode('3d'); scene3d?.focusBoxPanel(state.activeBoxPanel); updateModeUI('box'); }
+  renderSubDrawer();
+}
+
+function renderCardsGrid() {
+  const grid = $('cardsGrid');
+  grid.innerHTML = '';
+  const list = cards.map((c, idx) => ({ c, idx })).filter(({ c }) => state.suitFilter === 'all' || c.suit === state.suitFilter);
+  for (const { c, idx } of list) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cd-thumb ${idx === state.selectedIndex ? 'active' : ''}`;
+    const cv = state.gridSide === 'back' ? renderCardBack(c, state, 140, 196) : renderCardFront(c, state, 140, 196);
+    const hasCustom = !!(state.backPhotos.byCard[c.id] || state.frontPhotos.byCard[c.id]);
+    const lbl = document.createElement('span'); lbl.textContent = c.label;
+    btn.append(cv, lbl);
+    if (hasCustom) {
+      const tag = document.createElement('em'); tag.className = 'cd-thumb-badge'; tag.textContent = '★'; btn.append(tag);
+    }
+    btn.onclick = () => {
+      state.selectedIndex = idx;
+      state.editSide = state.gridSide;
+      scene3d?.setSelectedIndex(idx, state.gridSide === 'back');
+      updateBadges();
+      setViewMode('edit');
+      selectRail('edit');
+    };
+    grid.appendChild(btn);
+  }
+}
+
+function renderNetPreview() {
+  const net = renderBoxDieLineNet(state, 100);
+  const dst = $('netPreviewCanvas');
+  dst.width = net.width; dst.height = net.height;
+  dst.getContext('2d').drawImage(net, 0, 0);
+}
+
+// ---------- EXPORT FINALE & MODAL ----------
+function updateExportPreview() {
+  const ex = state.export;
+  document.querySelectorAll('[data-expside]').forEach(b => b.classList.toggle('active', b.dataset.expside === ex.side));
+  $('expSheetSelect').classList.toggle('hidden', ex.side === 'box');
+  $('expSheetNav').classList.toggle('hidden', ex.side === 'box');
+  const dst = $('expPreviewCanvas');
+  if (ex.side === 'box') {
+    const net = renderBoxDieLineNet(state, 110);
+    dst.width = net.width; dst.height = net.height;
+    dst.getContext('2d').drawImage(net, 0, 0);
+    $('expStats').textContent = `6-Side Poker Tuck Box Die-Line · ${cards.length}-Card Depth`;
+    return;
+  }
+  const spec = PRINT_SHEETS[ex.sheetId];
+  const pages = Math.ceil(cards.length / (spec.cols * spec.rows));
+  ex.pageIdx = Math.min(ex.pageIdx, pages - 1);
+  const cv = renderDeckSheet(cards, ex.sheetId, ex.pageIdx, ex.side, 64, (c, s, w, h) => s === 'back' ? renderCardBack(c, state, w, h) : renderCardFront(c, state, w, h), { cropMarks: ex.cropMarks });
+  dst.width = cv.width; dst.height = cv.height;
+  dst.getContext('2d').drawImage(cv, 0, 0);
+  $('expStats').textContent = `${ex.side === 'back' ? 'Back (Duplex Mirrored)' : 'Front'} · Sheet ${ex.pageIdx + 1}/${pages}`;
+  $('expPageLbl').textContent = `${ex.pageIdx + 1} / ${pages}`;
+  $('expPrev').disabled = ex.pageIdx <= 0;
+  $('expNext').disabled = ex.pageIdx >= pages - 1;
+}
+
+function openExportDialogNow() {
+  $('finaleBanner').classList.add('hidden');
+  clearTimeout(finaleTimer);
+  updateExportPreview();
+  if (!$('exportDialog').open) $('exportDialog').showModal();
+}
+
+function runExportFinale() {
+  setViewMode('3d');
+  $('finaleBanner').classList.remove('hidden');
+  $('finaleText').textContent = `Folding Box & Dropping ${cards.length} Cards…`;
+  scene3d?.setMode('box', {
+    autoPlay: true,
+    onComplete: () => {
+      $('finaleText').textContent = `Packed ${cards.length} / ${cards.length} ✓`;
+      finaleTimer = setTimeout(openExportDialogNow, 500);
+    },
+  });
+  updateModeUI('box');
+}
+
+// ---------- EVENTS ----------
 $('btnView3d').onclick = () => setViewMode('3d');
+$('btnViewEdit').onclick = () => { setViewMode('edit'); selectRail('edit'); };
 $('btnViewGrid').onclick = () => setViewMode('grid');
 $('btnViewNet').onclick = () => setViewMode('net');
 
-$('btnOpenExport').onclick = runExportWithBoxFinale;
-$('btnSkipFinale').onclick = openExportDialogNow;
-$('btnCloseExport').onclick = () => $('exportDialog').close();
+document.querySelectorAll('[data-rail]').forEach(b => b.onclick = () => selectRail(b.dataset.rail));
+$('btnSubClose').onclick = () => { state.drawerOpen = false; renderSubDrawer(); };
+$('btnSubReset').onclick = () => {
+  if (state.activeRail === 'back') { state.backPhotos = { all: null, bySuit: {}, byCard: {} }; state.back.text = ''; scene3d?.refreshAllBacks(state); }
+  else if (state.activeRail === 'front') { state.frontPhotos = { all: null, byCard: {} }; state.front.caption = ''; scene3d?.refreshAllFronts(state); }
+  else if (state.activeRail === 'box') { state.boxPanels[state.activeBoxPanel].photo = null; scene3d?.refreshBoxTextures(state); }
+  renderSubDrawer();
+  if (state.viewMode === 'edit') renderEditCanvas();
+  showToast('Reset section');
+};
 
-$('btnPrevCard').onclick = () => {
-  state.selectedIndex = (state.selectedIndex - 1 + cards.length) % cards.length;
+const stepCard = d => {
+  state.selectedIndex = (state.selectedIndex + d + cards.length) % cards.length;
   scene3d?.setSelectedIndex(state.selectedIndex);
-  updateCardBadge();
+  updateBadges();
+  if (state.viewMode === 'edit') renderEditCanvas();
 };
-$('btnNextCard').onclick = () => {
-  state.selectedIndex = (state.selectedIndex + 1) % cards.length;
-  scene3d?.setSelectedIndex(state.selectedIndex);
-  updateCardBadge();
-};
+$('btnPrevCard').onclick = () => stepCard(-1);
+$('btnNextCard').onclick = () => stepCard(1);
+$('btnEditPrev').onclick = () => stepCard(-1);
+$('btnEditNext').onclick = () => stepCard(1);
 $('btnFlipCard').onclick = () => scene3d?.flipSelectedCard();
+$('btnEditFront').onclick = () => { state.editSide = 'front'; renderEditCanvas(); renderSubDrawer(); };
+$('btnEditBack').onclick = () => { state.editSide = 'back'; renderEditCanvas(); renderSubDrawer(); };
+$('btnEditDone').onclick = () => setViewMode('3d');
 
-document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
-  setMode(b.dataset.mode);
-  if (b.dataset.mode === 'box') showToast(`Packing ${cards.length} cards into Tuck Box!`);
-});
-$('btnWaveFlip').onclick = () => {
-  updateModeButtons('spread');
-  scene3d?.triggerWaveFlip();
-  showToast('Domino Wave Flip!');
+$('btnEditUpload').onclick = () => $('cardPhotoInput').click();
+$('btnEditCenter').onclick = () => { const p = ensureEditablePhotoObj(); if (!p) return; p.panX = 0; p.panY = 0; p.rot = 0; syncEditedCard(); showToast('Centered!'); };
+$('btnEditFit').onclick = () => { const p = ensureEditablePhotoObj(); if (!p) return; p.fit = p.fit === 'contain' ? 'cover' : 'contain'; syncEditedCard(); showToast(p.fit === 'contain' ? 'Fit inside' : 'Fill slot'); };
+$('btnEditClear').onclick = () => {
+  const c = activeCard();
+  if (state.editSide === 'back') delete state.backPhotos.byCard[c.id];
+  else delete state.frontPhotos.byCard[c.id];
+  syncEditedCard();
+  showToast('Cleared card photo');
 };
-$('btnLidToggle').onclick = () => scene3d?.toggleBoxLid();
+$('btnApplyCard').onclick = () => showToast(`Kept on ${activeCard().label}`);
+$('btnApplySuit').onclick = applyActivePhotoToSuit;
+$('btnApplyAll').onclick = applyActivePhotoToAll;
 
-// Tabs & Mobile Drawer
-document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-  document.querySelectorAll('[data-tab]').forEach(t => t.classList.toggle('active', t === b));
-  document.querySelectorAll('.cd-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + b.dataset.tab));
-  $('inspector').classList.remove('collapsed');
-});
-$('drawerToggle').onclick = () => {
-  const c = $('inspector').classList.toggle('collapsed');
-  $('drawerToggle').textContent = c ? '⌃' : '⌄';
+$('cardPhotoInput').onchange = e => {
+  const f = e.target.files?.[0]; e.target.value = '';
+  if (!f) return;
+  readImageFile(f, img => {
+    const obj = { img, zoom: 1.0, panX: 0, panY: 0, rot: 0, fit: 'cover' };
+    if (state.editSide === 'back') state.backPhotos.byCard[activeCard().id] = obj;
+    else state.frontPhotos.byCard[activeCard().id] = obj;
+    scene3d?.refreshSingleCard(activeCard().id, state);
+    setViewMode('edit');
+    selectRail('edit');
+    showToast('Drag to pan · Tap Apply to All 52 if needed!');
+  });
+};
+$('boxPhotoInput').onchange = e => {
+  const f = e.target.files?.[0]; e.target.value = '';
+  if (!f) return;
+  readImageFile(f, img => {
+    state.boxPanels[state.activeBoxPanel].photo = { img, zoom: 1.0, panX: 0, panY: 0, rot: 0, fit: 'cover' };
+    scene3d?.refreshBoxTextures(state);
+    setViewMode('3d');
+    scene3d?.focusBoxPanel(state.activeBoxPanel);
+    renderSubDrawer();
+    showToast(`${state.activeBoxPanel} photo updated!`);
+  });
 };
 
-// Grid Controls
+$('btnWaveQuick').onclick = () => { updateModeUI('spread'); scene3d?.triggerWaveFlip(); showToast('Domino Wave Flip!'); };
+$('btnLidQuick').onclick = () => scene3d?.toggleBoxLid();
+
 $('btnGridFront').onclick = () => { state.gridSide = 'front'; $('btnGridFront').classList.add('active'); $('btnGridBack').classList.remove('active'); renderCardsGrid(); };
 $('btnGridBack').onclick = () => { state.gridSide = 'back'; $('btnGridBack').classList.add('active'); $('btnGridFront').classList.remove('active'); renderCardsGrid(); };
 $('suitFilterBar').querySelectorAll('[data-sfilter]').forEach(b => b.onclick = () => {
@@ -375,239 +662,79 @@ $('suitFilterBar').querySelectorAll('[data-sfilter]').forEach(b => b.onclick = (
   renderCardsGrid();
 });
 
-// Back Controls
-$('chkWhiteBorder').onchange = e => { state.back.whiteBorder = e.target.checked; scene3d?.refreshAllBacks(state); };
-document.querySelectorAll('[data-bscope]').forEach(b => b.onclick = () => {
-  state.backScope = b.dataset.bscope;
-  document.querySelectorAll('[data-bscope]').forEach(x => x.classList.toggle('active', x === b));
-});
-$('btnUploadBackPhoto').onclick = () => $('backPhotoInput').click();
-$('backPhotoInput').onchange = e => {
-  const f = e.target.files?.[0]; e.target.value = '';
-  if (!f) return;
-  readImageFile(f, img => {
-    const c = activeCard();
-    if (state.backScope === 'all') {
-      state.backPhotos.all = img;
-      state.backPhotos.bySuit = {};
-      state.backPhotos.byCard = {};
-      scene3d?.refreshAllBacks(state);
-      showToast(`Back photo applied to all ${cards.length} cards!`);
-    } else if (state.backScope === 'suit') {
-      state.backPhotos.bySuit[c.suit] = img;
-      scene3d?.refreshAllBacks(state);
-      showToast(`Back photo applied to ${c.suit} suit!`);
-    } else {
-      state.backPhotos.byCard[c.id] = img;
-      scene3d?.refreshSingleCard(c.id, state);
-      showToast(`Back photo applied to ${c.label} only!`);
-    }
-    scene3d?.setSelectedIndex(state.selectedIndex, true);
-    if (state.viewMode === 'grid') renderCardsGrid();
-  });
-};
-$('btnClearBackPhoto').onclick = () => {
-  const c = activeCard();
-  if (state.backScope === 'all') { state.backPhotos.all = null; state.backPhotos.bySuit = {}; state.backPhotos.byCard = {}; }
-  else if (state.backScope === 'suit') delete state.backPhotos.bySuit[c.suit];
-  else delete state.backPhotos.byCard[c.id];
-  scene3d?.refreshAllBacks(state);
-  if (state.viewMode === 'grid') renderCardsGrid();
-  showToast('Back photo cleared');
-};
-$('slBackZoom').oninput = e => {
-  state.back.photoZoom = +e.target.value;
-  $('valBackZoom').textContent = Math.round(state.back.photoZoom * 100) + '%';
-  scene3d?.refreshAllBacks(state);
-};
-$('inpBackText').oninput = e => {
-  state.back.text = e.target.value;
-  scene3d?.refreshAllBacks(state);
-};
-
-// Front Controls
-document.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => {
-  const idx = cards.findIndex(c => c.id === b.dataset.jump);
-  if (idx >= 0) {
-    state.selectedIndex = idx;
-    scene3d?.setSelectedIndex(idx, false);
-    updateCardBadge();
-    if (state.viewMode !== '3d') setViewMode('3d');
-    if (scene3d?.getMode() === 'box') setMode('stack');
-    showToast(`Inspecting ${cards[idx].label}`);
-  }
-});
-$('chkJokers').onchange = e => {
-  state.includeJokers = e.target.checked;
-  cards = buildDeckCards(state.includeJokers);
-  state.box.footer = `${cards.length} PLAYING CARDS`;
-  $('inpBoxFooter').value = state.box.footer;
-  scene3d?.rebuildDeck(cards, state);
-  updateCardBadge();
-  updateModeButtons(scene3d?.getMode() || 'fan');
-  if (state.viewMode === 'grid') renderCardsGrid();
-  showToast(state.includeJokers ? '54-Card Deck (with 2 Jokers)' : '52-Card Standard Deck');
-};
-document.querySelectorAll('[data-fscope]').forEach(b => b.onclick = () => {
-  state.frontScope = b.dataset.fscope;
-  document.querySelectorAll('[data-fscope]').forEach(x => x.classList.toggle('active', x === b));
-});
-$('btnUploadFrontPhoto').onclick = () => $('frontPhotoInput').click();
-$('frontPhotoInput').onchange = e => {
-  const f = e.target.files?.[0]; e.target.value = '';
-  if (!f) return;
-  readImageFile(f, img => {
-    const c = activeCard();
-    if (state.frontScope === 'all') {
-      state.frontPhotos.all = img;
-      scene3d?.refreshAllFronts(state);
-      showToast(`Center photo applied to all ${cards.length} fronts!`);
-    } else {
-      state.frontPhotos.byCard[c.id] = img;
-      scene3d?.refreshSingleCard(c.id, state);
-      showToast(`Center photo added to ${c.label}!`);
-    }
-    scene3d?.setSelectedIndex(state.selectedIndex, false);
-    if (state.viewMode === 'grid') renderCardsGrid();
-  });
-};
-$('btnClearFrontPhoto').onclick = () => {
-  const c = activeCard();
-  if (state.frontScope === 'all') { state.frontPhotos.all = null; state.frontPhotos.byCard = {}; scene3d?.refreshAllFronts(state); }
-  else { delete state.frontPhotos.byCard[c.id]; scene3d?.refreshSingleCard(c.id, state); }
-  if (state.viewMode === 'grid') renderCardsGrid();
-  showToast('Front photo removed');
-};
-$('slFrontZoom').oninput = e => {
-  state.front.photoZoom = +e.target.value;
-  $('valFrontZoom').textContent = Math.round(state.front.photoZoom * 100) + '%';
-  scene3d?.refreshAllFronts(state);
-};
-$('inpFrontCaption').oninput = e => {
-  state.front.caption = e.target.value;
-  scene3d?.refreshAllFronts(state);
-};
-
-// Box Controls
-const syncBoxText = () => { scene3d?.refreshBoxTextures(state); if (state.viewMode === 'net') renderNetPreview(); };
-$('inpBoxTitle').oninput = e => { state.box.title = e.target.value; syncBoxText(); };
-$('inpBoxSub').oninput = e => { state.box.subtitle = e.target.value; syncBoxText(); };
-$('inpBoxFooter').oninput = e => { state.box.footer = e.target.value; syncBoxText(); };
-$('inpBoxSpine').oninput = e => { state.box.spine = e.target.value; syncBoxText(); };
-$('btnPackNow').onclick = () => { setViewMode('3d'); setMode('box', { autoPlay: true }); };
-$('btnBoxLidSide').onclick = () => { setViewMode('3d'); scene3d?.toggleBoxLid(); updateModeButtons('box'); };
-$('btnUploadBoxPhoto').onclick = () => $('boxPhotoInput').click();
-$('boxPhotoInput').onchange = e => {
-  const f = e.target.files?.[0]; e.target.value = '';
-  if (!f) return;
-  readImageFile(f, img => { state.boxPhoto = img; syncBoxText(); setViewMode('3d'); scene3d?.toggleBoxLid(); updateModeButtons('box'); showToast('Box photo updated!'); });
-};
-$('btnClearBoxPhoto').onclick = () => { state.boxPhoto = null; syncBoxText(); showToast('Box photo removed'); };
-
-// Magic Tab Quick Triggers
-document.querySelectorAll('[data-magic]').forEach(b => b.onclick = () => {
-  setViewMode('3d');
-  setMode(b.dataset.magic);
-});
-$('btnMagicWave').onclick = () => { setViewMode('3d'); updateModeButtons('spread'); scene3d?.triggerWaveFlip(); };
-$('btnMagicPack').onclick = () => { setViewMode('3d'); setMode('box', { autoPlay: true }); };
-
-// Export Modal Bindings
+$('btnOpenExport').onclick = runExportFinale;
+$('btnSkipFinale').onclick = openExportDialogNow;
+$('btnCloseExport').onclick = () => $('exportDialog').close();
+$('btnReplayPack').onclick = () => { $('exportDialog').close(); runExportFinale(); };
 document.querySelectorAll('[data-expside]').forEach(b => b.onclick = () => { state.export.side = b.dataset.expside; state.export.pageIdx = 0; updateExportPreview(); });
 $('expSheetSelect').onchange = e => { state.export.sheetId = e.target.value; state.export.pageIdx = 0; updateExportPreview(); };
 $('chkCropMarks').onchange = e => { state.export.cropMarks = e.target.checked; updateExportPreview(); };
 $('expPrev').onclick = () => { state.export.pageIdx = Math.max(0, state.export.pageIdx - 1); updateExportPreview(); };
 $('expNext').onclick = () => { state.export.pageIdx++; updateExportPreview(); };
-$('btnReplayPack').onclick = () => { $('exportDialog').close(); runExportWithBoxFinale(); };
 
 $('btnDlSheetPng').onclick = async () => {
   if (state.export.side === 'box') return $('btnDlBoxNetPng').click();
-  showToast('Rendering 300 PPI print sheet…');
-  const cv = renderDeckSheet(cards, state.export.sheetId, state.export.pageIdx, state.export.side, 300, renderCardForExport, { cropMarks: state.export.cropMarks });
-  const raw = await new Promise(r => cv.toBlob(r, 'image/png'));
-  downloadBlob(await pngWithDpi(raw, 300), `CGC-Deck-${state.export.side}-sheet-${state.export.pageIdx + 1}-300dpi.png`);
-  showToast('Saved 300 PPI Sheet PNG');
+  showToast('Rendering 300 PPI PNG…');
+  const cv = renderDeckSheet(cards, state.export.sheetId, state.export.pageIdx, state.export.side, 300, (c, s, w, h) => s === 'back' ? renderCardBack(c, state, w, h) : renderCardFront(c, state, w, h), { cropMarks: state.export.cropMarks });
+  downloadBlob(await pngWithDpi(await new Promise(r => cv.toBlob(r, 'image/png')), 300), `CGC-Deck-${state.export.side}-${state.export.pageIdx + 1}-300dpi.png`);
 };
 $('btnDlBoxNetPng').onclick = async () => {
-  showToast('Rendering Box Die-Line 300 PPI…');
+  showToast('Rendering Box Die-Line…');
   const cv = renderBoxDieLineNet(state, 300);
-  const raw = await new Promise(r => cv.toBlob(r, 'image/png'));
-  downloadBlob(await pngWithDpi(raw, 300), `CGC-TuckBox-DieLine-300dpi.png`);
-  showToast('Saved Box Die-Line PNG');
+  downloadBlob(await pngWithDpi(await new Promise(r => cv.toBlob(r, 'image/png')), 300), `CGC-TuckBox-DieLine-300dpi.png`);
 };
 $('btnDlAllZip').onclick = async () => {
-  showToast('Building full production ZIP…');
+  showToast('Building full ZIP…');
   const spec = PRINT_SHEETS[state.export.sheetId];
-  const totalPages = Math.ceil(cards.length / (spec.cols * spec.rows));
+  const pages = Math.ceil(cards.length / (spec.cols * spec.rows));
   const files = [];
-  const dpi = 200;
-  for (let i = 0; i < totalPages; i++) {
-    const fCv = renderDeckSheet(cards, state.export.sheetId, i, 'front', dpi, renderCardForExport, { cropMarks: state.export.cropMarks });
-    files.push({ name: `fronts-sheet-${i + 1}.png`, data: await pngWithDpi(await new Promise(r => fCv.toBlob(r, 'image/png')), dpi) });
-    const bCv = renderDeckSheet(cards, state.export.sheetId, i, 'back', dpi, renderCardForExport, { cropMarks: state.export.cropMarks });
-    files.push({ name: `backs-sheet-${i + 1}-duplex.png`, data: await pngWithDpi(await new Promise(r => bCv.toBlob(r, 'image/png')), dpi) });
+  for (let i = 0; i < pages; i++) {
+    const fCv = renderDeckSheet(cards, state.export.sheetId, i, 'front', 200, (c, s, w, h) => renderCardFront(c, state, w, h), { cropMarks: state.export.cropMarks });
+    files.push({ name: `fronts-sheet-${i + 1}.png`, data: await pngWithDpi(await new Promise(r => fCv.toBlob(r, 'image/png')), 200) });
+    const bCv = renderDeckSheet(cards, state.export.sheetId, i, 'back', 200, (c, s, w, h) => renderCardBack(c, state, w, h), { cropMarks: state.export.cropMarks });
+    files.push({ name: `backs-sheet-${i + 1}-duplex.png`, data: await pngWithDpi(await new Promise(r => bCv.toBlob(r, 'image/png')), 200) });
   }
   const boxCv = renderBoxDieLineNet(state, 200);
   files.push({ name: 'tuck-box-dieline.png', data: await pngWithDpi(await new Promise(r => boxCv.toBlob(r, 'image/png')), 200) });
-  files.push({ name: 'README.txt', data: `City Gift Card Deck Studio\nDeck: ${cards.length} Poker Cards (2.5 x 3.5 in)\nSheet: ${spec.name}\nDPI: 200 PPI pHYs tagged\nNote: Back sheets are column-mirrored for duplex printing.\n` });
-  await zipAndDownload(files, `CGC-Playing-Deck-${cards.length}-Cards.zip`);
-  showToast('Complete Deck ZIP downloaded!');
+  await zipAndDownload(files, `CGC-Card-Deck-${cards.length}.zip`);
 };
 
-// Snapshot PNG & 4s WebM Video Loop
 $('btnSnapPng').onclick = () => {
   const cv = $('sceneCanvas');
-  const out = document.createElement('canvas');
-  out.width = cv.width; out.height = cv.height;
+  const out = document.createElement('canvas'); out.width = cv.width; out.height = cv.height;
   const ctx = out.getContext('2d');
-  const g = ctx.createRadialGradient(out.width / 2, out.height * 0.42, 40, out.width / 2, out.height / 2, Math.max(out.width, out.height) * 0.65);
-  g.addColorStop(0, '#fffdfb'); g.addColorStop(1, '#e4dcd0');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, out.width, out.height);
-  ctx.drawImage(cv, 0, 0);
+  const g = ctx.createRadialGradient(out.width / 2, out.height * 0.4, 30, out.width / 2, out.height / 2, Math.max(out.width, out.height) * 0.65);
+  g.addColorStop(0, '#fffdfb'); g.addColorStop(1, '#e3dad0');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, out.width, out.height); ctx.drawImage(cv, 0, 0);
   out.toBlob(b => b && downloadBlob(b, `CGC-CardDeck-${scene3d?.getMode() || 'fan'}.png`), 'image/png');
-  showToast('Saved 3D deck snapshot');
 };
 let recorder = null;
 $('btnRecLoop').onclick = () => {
-  if (recorder?.state === 'recording') { recorder.stop(); return; }
+  if (recorder?.state === 'recording') return recorder.stop();
   const cv = $('sceneCanvas');
   if (!cv.captureStream || !window.MediaRecorder) return showToast('Recording unsupported');
-  const stream = cv.captureStream(30);
   const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
   const chunks = [];
-  recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000 });
+  recorder = new MediaRecorder(cv.captureStream(30), { mimeType: mime, videoBitsPerSecond: 4_000_000 });
   recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
-  recorder.onstop = () => {
-    downloadBlob(new Blob(chunks, { type: mime }), `CGC-CardDeck-${scene3d?.getMode() || 'magic'}.webm`);
-    $('btnRecLoop').textContent = '● Video';
-    $('btnRecLoop').classList.remove('rec');
-    showToast('Saved 4s deck animation video');
-  };
-  recorder.start();
-  $('btnRecLoop').textContent = '■ Stop';
-  $('btnRecLoop').classList.add('rec');
+  recorder.onstop = () => { downloadBlob(new Blob(chunks, { type: mime }), 'CGC-CardDeck.webm'); $('btnRecLoop').textContent = '● Video'; $('btnRecLoop').classList.remove('rec'); };
+  recorder.start(); $('btnRecLoop').textContent = '■ Stop'; $('btnRecLoop').classList.add('rec');
   setTimeout(() => recorder?.state === 'recording' && recorder.stop(), 4000);
 };
 
 // ---------- INIT ----------
-$('inpBackText').value = state.back.text;
-buildOptionGrids();
-updateCardBadge();
-
 scene3d = createDeckScene($('sceneCanvas'), {
-  onCardSelect: idx => {
-    state.selectedIndex = idx;
-    updateCardBadge();
-    showToast(`Selected ${cards[idx].label}`);
-  },
+  onCardSelect: idx => { state.selectedIndex = idx; updateBadges(); showToast(`Selected ${cards[idx].label}`); },
   onPackCount: (packed, total) => {
     if (scene3d?.getMode() === 'box') {
-      $('statusPill').textContent = packed < total ? `Packing ${packed} / ${total}…` : `Packed ${total} / ${total} ✓`;
+      $('statusPill').textContent = packed < total ? `Packing ${packed}/${total}` : `Packed ${total}/${total} ✓`;
       if (!$('finaleBanner').classList.contains('hidden')) {
-        $('finaleText').textContent = packed < total ? `Folding Box & Filling ${packed} / ${total} Cards…` : `Packed ${total} / ${total} Cards!`;
+        $('finaleText').textContent = packed < total ? `Top-Entry Filling ${packed} / ${total}…` : `Packed ${total} / ${total} ✓`;
       }
     }
   },
 });
 scene3d.rebuildDeck(cards, state);
-setMode('fan');
+updateBadges();
+updateModeUI('fan');
+renderSubDrawer();

@@ -3,359 +3,199 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>City Gift Studio — 3D Playing Card Deck &amp; Tuck Box Studio</title>
-  <meta name="description" content="Custom 52-card playing deck and folding tuck box 3D studio with ornate templates, per-card photos, magician spread/wave-flip/shuffle animations, box packing finale, and 300 PPI print export." />
+  <title>City Gift Studio — Card Deck Studio V2</title>
+  <meta name="description" content="Zero-scroll mobile Toy Block 3D Playing Card Deck & 6-Side Tuck Box Studio with direct 2D photo slot editor, spring-physics top-entry box pack, and duplex 300 PPI export." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%237c5cff'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='white' font-size='18'%3E%E2%99%A0%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=1" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
-  <div class="cd-shell">
-    <!-- Top Bar (Toy Block Theme) -->
+  <div class="cd-app">
+    <!-- Top Bar (Exact City Gift Studio Toy Block Style) -->
     <header class="cd-topbar">
       <div class="cd-brand">
         <span class="cd-logo" aria-hidden="true">♠</span>
         <div>
-          <h1>Card Deck Studio</h1>
-          <small id="deckCountSub">52 Playing Cards · Tuck Box</small>
+          <h1>Card Studio</h1>
+          <small id="deckCountSub">52 Cards · Tuck Box</small>
         </div>
       </div>
 
-      <div class="cd-top-actions">
-        <div class="cd-view-switch" role="group" aria-label="Workspace view">
-          <button id="btnView3d" class="active" type="button">3D Stage</button>
-          <button id="btnViewGrid" type="button">All Cards</button>
-          <button id="btnViewNet" type="button">Box Net</button>
-        </div>
-        <button id="btnOpenExport" class="cd-btn-export" type="button">Export ⇩</button>
+      <div class="cd-seg" role="group" aria-label="Workspace view">
+        <button id="btnView3d" class="active" type="button">3D</button>
+        <button id="btnViewEdit" type="button">Edit</button>
+        <button id="btnViewGrid" type="button">52</button>
+        <button id="btnViewNet" type="button">Net</button>
       </div>
+
+      <button id="btnOpenExport" class="cd-btn-export" type="button">Export ⇩</button>
     </header>
 
-    <main class="cd-main">
-      <!-- Center Stage -->
-      <section class="cd-stage" id="stageWrap">
-        <!-- 3D Viewport -->
-        <div class="cd-3d-wrap" id="view3dWrap">
-          <canvas id="sceneCanvas" aria-label="Interactive 3D playing card deck and tuck box"></canvas>
+    <!-- Main Stage (Takes ~65–74% of mobile viewport — zero endless scrolling!) -->
+    <main class="cd-stage" id="stageWrap">
+      <!-- 1. Interactive 3D Viewport -->
+      <div class="cd-3d-wrap" id="view3dWrap">
+        <canvas id="sceneCanvas" aria-label="Interactive 3D playing card deck and tuck box"></canvas>
 
-          <div class="cd-float-top">
-            <div class="cd-card-nav">
-              <button id="btnPrevCard" class="cd-icon-btn" type="button" aria-label="Previous card">‹</button>
-              <span id="activeCardBadge" class="cd-card-badge">A♠ · 1/52</span>
-              <button id="btnNextCard" class="cd-icon-btn" type="button" aria-label="Next card">›</button>
-              <button id="btnFlipCard" class="cd-mini-pill" type="button">Flip</button>
-            </div>
-            <div id="statusPill" class="cd-status-pill">Fan · 52 Cards</div>
+        <div class="cd-float-top">
+          <div class="cd-pill-nav">
+            <button id="btnPrevCard" class="cd-ico-btn" type="button" aria-label="Previous card">‹</button>
+            <span id="activeCardBadge" class="cd-card-badge">A♠ · 1/52</span>
+            <button id="btnNextCard" class="cd-ico-btn" type="button" aria-label="Next card">›</button>
+            <button id="btnFlipCard" class="cd-mini-chip" type="button">Flip</button>
           </div>
+          <div id="statusPill" class="cd-status-pill">Fan · 52</div>
+        </div>
 
-          <!-- Pack Finale Overlay (shows during Export animation!) -->
-          <div id="finaleBanner" class="cd-finale hidden">
-            <span id="finaleText">Folding Box &amp; Filling 52 Cards…</span>
-            <button id="btnSkipFinale" type="button">Skip → Export</button>
+        <div id="finaleBanner" class="cd-finale hidden">
+          <span id="finaleText">Folding Box &amp; Filling Cards…</span>
+          <button id="btnSkipFinale" type="button">Skip →</button>
+        </div>
+
+        <div class="cd-float-bottom">
+          <button id="btnWaveQuick" class="cd-fab-pill coral" type="button">Wave Flip ↻</button>
+          <button id="btnLidQuick" class="cd-fab-pill amber hidden" type="button">Open/Close Lid</button>
+          <div class="cd-quick-right">
+            <button id="btnSnapPng" class="cd-fab-pill" type="button">PNG</button>
+            <button id="btnRecLoop" class="cd-fab-pill dark" type="button">● Video</button>
           </div>
+        </div>
+      </div>
 
-          <div class="cd-float-bottom">
-            <div class="cd-pill-bar ns">
-              <button data-mode="stack" type="button">Stack</button>
-              <button data-mode="fan" class="active" type="button">Fan</button>
-              <button data-mode="spread" type="button">Spread</button>
-              <button data-mode="shuffle" type="button">Shuffle</button>
-              <button data-mode="box" type="button">Box Pack</button>
-            </div>
-            <div class="cd-quick-actions">
-              <button id="btnWaveFlip" class="cd-mini-pill accent" type="button">Wave Flip ↻</button>
-              <button id="btnLidToggle" class="cd-mini-pill hidden" type="button">Open/Close Lid</button>
-              <button id="btnSnapPng" class="cd-mini-pill" type="button">PNG</button>
-              <button id="btnRecLoop" class="cd-mini-pill dark" type="button">● Video</button>
-            </div>
+      <!-- 2. Direct Flat 2D Card Photo Slot Editor (Drag Pan + Center Snap!) -->
+      <div class="cd-edit-wrap hidden" id="viewEditWrap">
+        <div class="cd-sub-bar">
+          <div class="cd-seg compact">
+            <button id="btnEditFront" type="button">Front</button>
+            <button id="btnEditBack" class="active" type="button">Back</button>
+          </div>
+          <div class="cd-pill-nav flat">
+            <button id="btnEditPrev" class="cd-ico-btn sm" type="button">‹</button>
+            <span id="editCardBadge" class="cd-card-badge sm">A♠</span>
+            <button id="btnEditNext" class="cd-ico-btn sm" type="button">›</button>
+          </div>
+          <button id="btnEditDone" class="cd-mini-chip dark" type="button">Done ✓</button>
+        </div>
+
+        <div class="cd-edit-canvas-area">
+          <div class="cd-edit-card-shell" id="editCardShell">
+            <canvas id="editCardCanvas" width="420" height="588"></canvas>
+            <div class="cd-snap-h hidden" id="snapH"></div>
+            <div class="cd-snap-v hidden" id="snapV"></div>
           </div>
         </div>
 
-        <!-- All 52/54 Cards Grid Browser -->
-        <div class="cd-grid-wrap hidden" id="viewGridWrap">
-          <div class="cd-sub-bar">
-            <div class="cd-view-switch">
-              <button id="btnGridFront" class="active" type="button">Fronts</button>
-              <button id="btnGridBack" type="button">Backs</button>
-            </div>
-            <div class="cd-suit-filter ns" id="suitFilterBar">
-              <button data-sfilter="all" class="active" type="button">All</button>
-              <button data-sfilter="spades" type="button">♠</button>
-              <button data-sfilter="hearts" type="button">♥</button>
-              <button data-sfilter="diamonds" type="button">♦</button>
-              <button data-sfilter="clubs" type="button">♣</button>
-              <button data-sfilter="joker" type="button">★</button>
-            </div>
-          </div>
-          <div class="cd-cards-grid ns" id="cardsGrid"></div>
+        <div class="cd-edit-foot ns">
+          <button id="btnEditUpload" class="cd-act-chip coral" type="button">＋ Photo</button>
+          <button id="btnEditCenter" class="cd-act-chip" type="button">Center</button>
+          <button id="btnEditFit" class="cd-act-chip" type="button">Fill / Fit</button>
+          <button id="btnEditClear" class="cd-act-chip soft" type="button">Clear</button>
+          <span class="cd-sep"></span>
+          <button id="btnApplyCard" class="cd-act-chip violet" type="button">This Card</button>
+          <button id="btnApplySuit" class="cd-act-chip violet" type="button">This Suit</button>
+          <button id="btnApplyAll" class="cd-act-chip teal" type="button">Apply to All 52</button>
         </div>
+      </div>
 
-        <!-- Flat Tuck Box Die-Line Net Preview -->
-        <div class="cd-net-wrap hidden" id="viewNetWrap">
-          <div class="cd-sub-bar">
-            <strong>Flat Poker Tuck Box Die-Line Net</strong>
-            <span class="cd-net-legend">Magenta = Cut · Cyan Dash = Fold</span>
+      <!-- 3. All 52/54 Cards Grid Browser -->
+      <div class="cd-grid-wrap hidden" id="viewGridWrap">
+        <div class="cd-sub-bar">
+          <div class="cd-seg compact">
+            <button id="btnGridFront" class="active" type="button">Fronts</button>
+            <button id="btnGridBack" type="button">Backs</button>
           </div>
-          <div class="cd-net-canvas-area">
-            <canvas id="netPreviewCanvas"></canvas>
-          </div>
-        </div>
-
-        <div class="cd-toast" id="toast" role="status" aria-live="polite"></div>
-      </section>
-
-      <!-- Right Toy Block Inspector -->
-      <aside class="cd-inspector" id="inspector">
-        <div class="cd-tabs" role="tablist">
-          <button class="cd-tab active" data-tab="back" type="button" style="--tc:var(--violet);--ts:var(--violet-s)"><span>🂠</span>Back</button>
-          <button class="cd-tab" data-tab="front" type="button" style="--tc:var(--coral);--ts:var(--coral-s)"><span>🂡</span>Front</button>
-          <button class="cd-tab" data-tab="box" type="button" style="--tc:var(--amber);--ts:var(--amber-s)"><span>📦</span>Box</button>
-          <button class="cd-tab" data-tab="play" type="button" style="--tc:var(--teal);--ts:var(--teal-s)"><span>✨</span>Magic</button>
-          <button id="drawerToggle" class="cd-drawer-btn" type="button" aria-label="Collapse panel">⌄</button>
-        </div>
-
-        <div class="cd-inspector-body ns">
-          <!-- BACK TAB -->
-          <div class="cd-pane active" id="pane-back">
-            <div class="cd-block">
-              <label class="cd-label">Back Pattern Template</label>
-              <div class="cd-grid-2" id="backTplGrid"></div>
-            </div>
-
-            <div class="cd-block">
-              <label class="cd-label">Theme Colour Palette</label>
-              <div class="cd-pal-row" id="backPalRow"></div>
-            </div>
-
-            <label class="cd-check"><input id="chkWhiteBorder" type="checkbox" checked /> Classic White Margin Border</label>
-
-            <div class="cd-block">
-              <label class="cd-label">Custom Back Photo</label>
-              <div class="cd-scope-row" role="group" aria-label="Apply back photo to">
-                <button data-bscope="all" class="active" type="button">All 52</button>
-                <button data-bscope="suit" type="button">This Suit</button>
-                <button data-bscope="card" type="button">This Card</button>
-              </div>
-              <div class="cd-btn-row">
-                <button id="btnUploadBackPhoto" class="cd-block-btn violet" type="button">＋ Upload Photo</button>
-                <button id="btnClearBackPhoto" class="cd-block-btn soft" type="button">Clear</button>
-              </div>
-              <input id="backPhotoInput" type="file" accept="image/*" hidden />
-            </div>
-
-            <div class="cd-block">
-              <label class="cd-label">Photo Frame Shape</label>
-              <div class="cd-grid-2" id="backFrameGrid"></div>
-            </div>
-
-            <label class="cd-slider">
-              <span>Photo Zoom <em id="valBackZoom">100%</em></span>
-              <input id="slBackZoom" type="range" min="0.8" max="2.4" step="0.05" value="1.0" />
-            </label>
-
-            <div class="cd-block">
-              <label class="cd-label" for="inpBackText">Back Monogram / Text (Optional)</label>
-              <input id="inpBackText" class="cd-input" type="text" maxlength="20" placeholder="e.g. ROYAL 2027" />
-            </div>
-          </div>
-
-          <!-- FRONT TAB -->
-          <div class="cd-pane" id="pane-front">
-            <div class="cd-block">
-              <label class="cd-label">Quick Jump Card</label>
-              <div class="cd-jump-row">
-                <button data-jump="spades-A" type="button">A♠</button>
-                <button data-jump="hearts-K" type="button">K♥</button>
-                <button data-jump="diamonds-Q" type="button">Q♦</button>
-                <button data-jump="clubs-J" type="button">J♣</button>
-                <button data-jump="hearts-7" type="button">7♥</button>
-                <button data-jump="joker-red" id="btnJumpJoker" class="hidden" type="button">★J</button>
-              </div>
-            </div>
-
-            <div class="cd-block">
-              <label class="cd-label">Front Layout &amp; Suit Style</label>
-              <div class="cd-grid-2" id="frontStyleGrid"></div>
-            </div>
-
-            <div class="cd-block">
-              <label class="cd-label">Cardstock Finish</label>
-              <div class="cd-grid-3" id="finishGrid"></div>
-            </div>
-
-            <label class="cd-check"><input id="chkJokers" type="checkbox" /> Include 2 Jokers (54 Cards)</label>
-
-            <div class="cd-block">
-              <label class="cd-label">Center Photo on Front (Optional)</label>
-              <div class="cd-scope-row" role="group" aria-label="Apply front photo to">
-                <button data-fscope="card" class="active" type="button">This Card</button>
-                <button data-fscope="all" type="button">All 52</button>
-              </div>
-              <div class="cd-btn-row">
-                <button id="btnUploadFrontPhoto" class="cd-block-btn coral" type="button">＋ Add Photo</button>
-                <button id="btnClearFrontPhoto" class="cd-block-btn soft" type="button">Remove</button>
-              </div>
-              <input id="frontPhotoInput" type="file" accept="image/*" hidden />
-            </div>
-
-            <div class="cd-block">
-              <label class="cd-label">Front Photo Frame</label>
-              <div class="cd-grid-2" id="frontFrameGrid"></div>
-            </div>
-
-            <label class="cd-slider">
-              <span>Center Photo Zoom <em id="valFrontZoom">100%</em></span>
-              <input id="slFrontZoom" type="range" min="0.8" max="2.2" step="0.05" value="1.0" />
-            </label>
-
-            <div class="cd-block">
-              <label class="cd-label" for="inpFrontCaption">Bottom Caption (Optional)</label>
-              <input id="inpFrontCaption" class="cd-input" type="text" maxlength="24" placeholder="e.g. LIMITED EDITION" />
-            </div>
-          </div>
-
-          <!-- BOX TAB -->
-          <div class="cd-pane" id="pane-box">
-            <div class="cd-btn-row">
-              <button id="btnPackNow" class="cd-block-btn amber" type="button">Fold &amp; Fill 52</button>
-              <button id="btnBoxLidSide" class="cd-block-btn soft" type="button">Open / Close Lid</button>
-            </div>
-
-            <div class="cd-block">
-              <label class="cd-label">Box Pattern Template</label>
-              <div class="cd-grid-2" id="boxTplGrid"></div>
-            </div>
-
-            <div class="cd-block">
-              <label class="cd-label">Box Colour &amp; Foil</label>
-              <div class="cd-pal-row" id="boxPalRow"></div>
-            </div>
-
-            <div class="cd-block">
-              <label class="cd-label" for="inpBoxTitle">Box Title</label>
-              <input id="inpBoxTitle" class="cd-input" type="text" maxlength="18" value="ROYAL DECK" />
-            </div>
-            <div class="cd-block">
-              <label class="cd-label" for="inpBoxSub">Subtitle</label>
-              <input id="inpBoxSub" class="cd-input" type="text" maxlength="22" value="CUSTOM EDITION" />
-            </div>
-            <div class="cd-block">
-              <label class="cd-label" for="inpBoxFooter">Bottom Tag</label>
-              <input id="inpBoxFooter" class="cd-input" type="text" maxlength="24" value="52 PLAYING CARDS" />
-            </div>
-            <div class="cd-block">
-              <label class="cd-label" for="inpBoxSpine">Side Spine Text</label>
-              <input id="inpBoxSpine" class="cd-input" type="text" maxlength="24" value="CITY GIFT STUDIO" />
-            </div>
-
-            <div class="cd-block">
-              <label class="cd-label">Box Front Photo (Optional)</label>
-              <div class="cd-btn-row">
-                <button id="btnUploadBoxPhoto" class="cd-block-btn blue" type="button">＋ Box Photo</button>
-                <button id="btnClearBoxPhoto" class="cd-block-btn soft" type="button">Clear</button>
-              </div>
-              <input id="boxPhotoInput" type="file" accept="image/*" hidden />
-            </div>
-          </div>
-
-          <!-- MAGIC / ANIMATIONS TAB -->
-          <div class="cd-pane" id="pane-play">
-            <div class="cd-block">
-              <label class="cd-label">Funky Deck Animations</label>
-              <div class="cd-action-stack">
-                <button class="cd-magic-btn" data-magic="fan" type="button" style="--mc:var(--violet)">
-                  <strong>Magician Fan</strong>
-                  <small>Arc spread — tap any card to pop forward</small>
-                </button>
-                <button class="cd-magic-btn" data-magic="spread" type="button" style="--mc:var(--coral)">
-                  <strong>52-Card Ribbon Spread</strong>
-                  <small>Spread whole deck across table</small>
-                </button>
-                <button class="cd-magic-btn" id="btnMagicWave" type="button" style="--mc:var(--teal)">
-                  <strong>Domino Wave Flip ↻</strong>
-                  <small>1-click cascading flip across all 52 cards</small>
-                </button>
-                <button class="cd-magic-btn" data-magic="shuffle" type="button" style="--mc:var(--blue)">
-                  <strong>Riffle &amp; Cascade Shuffle</strong>
-                  <small>Split, bridge interleave &amp; waterfall stack</small>
-                </button>
-                <button class="cd-magic-btn" id="btnMagicPack" type="button" style="--mc:var(--amber)">
-                  <strong>Box Fold + Fill 52 Cards</strong>
-                  <small>Watch box fold up, fill &amp; snap shut</small>
-                </button>
-                <button class="cd-magic-btn" data-magic="stack" type="button" style="--mc:var(--mint)">
-                  <strong>Inspect Deck Stack</strong>
-                  <small>View &amp; flip active card next to deck</small>
-                </button>
-              </div>
-            </div>
-            <div class="cd-note-box">
-              Tip: <strong>3D card par direct click</strong> karo select karne ke liye — dobara click se card Front/Back flip hoga. Bottom bar ke <strong>● Video</strong> button se client ke liye 4s animation clip record kar sakte ho!
-            </div>
+          <div class="cd-suit-filter ns" id="suitFilterBar">
+            <button data-sfilter="all" class="active" type="button">All</button>
+            <button data-sfilter="spades" type="button">♠</button>
+            <button data-sfilter="hearts" type="button">♥</button>
+            <button data-sfilter="diamonds" type="button">♦</button>
+            <button data-sfilter="clubs" type="button">♣</button>
+            <button data-sfilter="joker" type="button">★</button>
           </div>
         </div>
-      </aside>
+        <div class="cd-cards-grid ns" id="cardsGrid"></div>
+      </div>
+
+      <!-- 4. Flat Poker Tuck Box Die-Line Net -->
+      <div class="cd-net-wrap hidden" id="viewNetWrap">
+        <div class="cd-sub-bar">
+          <strong>Tuck Box Die-Line Net</strong>
+          <span class="cd-muted-sm">Magenta = Cut · Cyan = Fold</span>
+        </div>
+        <div class="cd-net-canvas-area">
+          <canvas id="netPreviewCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="cd-toast" id="toast" role="status" aria-live="polite"></div>
     </main>
 
-    <!-- Print-Ready Export Dialog (opens after 3D Box Fold + 52-Card Fill Finale!) -->
+    <!-- Hidden reusable file inputs -->
+    <input id="cardPhotoInput" type="file" accept="image/*" hidden />
+    <input id="boxPhotoInput" type="file" accept="image/*" hidden />
+
+    <!-- Bottom 2-Tier City Gift Studio Toy Block Dock (Sub-Drawer + Main Rail) -->
+    <footer class="cd-bottom-area">
+      <div class="cd-sub-drawer" id="subDrawer">
+        <div class="cd-sub-cat-bar">
+          <button id="btnSubReset" class="cd-sub-none" type="button" title="Reset section" aria-label="Reset">⊘</button>
+          <div class="cd-cat-scroll ns" id="subCatScroll"></div>
+          <button id="btnSubClose" class="cd-sub-ok" type="button" title="Hide tray" aria-label="Done">✓</button>
+        </div>
+        <div class="cd-sub-body ns" id="subBody"></div>
+      </div>
+
+      <nav class="cd-main-rail ns" id="mainRail" aria-label="Studio tools">
+        <button class="cd-tool-btn active" data-rail="back" type="button" style="--sw:var(--violet-s);--fg:var(--violet)"><span class="t-ico">🂠</span>Back</button>
+        <button class="cd-tool-btn" data-rail="front" type="button" style="--sw:var(--coral-s);--fg:var(--coral)"><span class="t-ico">🂡</span>Front</button>
+        <button class="cd-tool-btn" data-rail="edit" type="button" style="--sw:var(--blue-s);--fg:var(--blue)"><span class="t-ico">✎</span>Photo</button>
+        <button class="cd-tool-btn" data-rail="box" type="button" style="--sw:var(--amber-s);--fg:var(--amber)"><span class="t-ico">📦</span>Box</button>
+        <button class="cd-tool-btn" data-rail="magic" type="button" style="--sw:var(--teal-s);--fg:var(--teal)"><span class="t-ico">✨</span>Magic</button>
+      </nav>
+    </footer>
+
+    <!-- Print Export Dialog (opens after Top-Entry 3D Box Pack Finale!) -->
     <dialog id="exportDialog" class="cd-dialog">
       <div class="cd-dlg-head">
         <div>
-          <strong>Deck &amp; Tuck Box Export</strong>
-          <small>Duplex-matched 300 PPI press sheets + Die-Line Net</small>
+          <strong>Deck &amp; Box Print Export</strong>
+          <small>Duplex-matched 300 PPI sheets + Die-Line Net</small>
         </div>
         <button id="btnCloseExport" class="cd-close-btn" type="button" aria-label="Close export">✕</button>
       </div>
-
       <div class="cd-dlg-body">
         <div class="cd-exp-controls">
-          <div class="cd-block">
-            <label class="cd-label">Preview Output</label>
-            <div class="cd-grid-3">
-              <button data-expside="front" class="cd-chip active" type="button" style="--cc:var(--coral);--cs:var(--coral-s)">Fronts</button>
-              <button data-expside="back" class="cd-chip" type="button" style="--cc:var(--violet);--cs:var(--violet-s)">Backs</button>
-              <button data-expside="box" class="cd-chip" type="button" style="--cc:var(--amber);--cs:var(--amber-s)">Box Net</button>
-            </div>
+          <div class="cd-chip-row-3">
+            <button data-expside="front" class="cd-pill-opt active" type="button">Fronts</button>
+            <button data-expside="back" class="cd-pill-opt" type="button">Backs</button>
+            <button data-expside="box" class="cd-pill-opt" type="button">Box Net</button>
           </div>
-
-          <div class="cd-block" id="expSheetRow">
-            <label class="cd-label" for="expSheetSelect">Print Sheet Size</label>
-            <select id="expSheetSelect" class="cd-input">
-              <option value="s12x18">12 × 18″ Press Sheet (16 cards/sheet)</option>
-              <option value="a4">A4 Sheet (9 cards/sheet)</option>
-            </select>
-          </div>
-
-          <label class="cd-check"><input id="chkCropMarks" type="checkbox" checked /> Show corner trim / crop marks</label>
-
-          <div class="cd-note-box" id="expNote">
-            <strong>Duplex Registration:</strong> Back sheet columns are automatically mirrored left-to-right so double-sided printing lines up edge-to-edge!
-          </div>
-
-          <button id="btnReplayPack" class="cd-block-btn amber" type="button">↻ Replay Box Fill Animation</button>
+          <select id="expSheetSelect" class="cd-input">
+            <option value="s12x18">12 × 18″ Press Sheet (16 cards)</option>
+            <option value="a4">A4 Sheet (9 cards)</option>
+          </select>
+          <label class="cd-check"><input id="chkCropMarks" type="checkbox" checked /> Show trim / crop marks</label>
+          <button id="btnReplayPack" class="cd-act-btn amber" type="button">↻ Replay Top-Entry Pack Finale</button>
+          <div class="cd-note-box">Back sheet columns auto-mirror left-to-right for exact duplex printing.</div>
         </div>
-
         <div class="cd-exp-preview">
           <div class="cd-exp-stats" id="expStats">—</div>
-          <div class="cd-sheet-wrap">
-            <canvas id="expPreviewCanvas"></canvas>
-          </div>
+          <div class="cd-sheet-wrap"><canvas id="expPreviewCanvas"></canvas></div>
           <div class="cd-sheet-nav" id="expSheetNav">
-            <button id="expPrev" class="cd-mini-btn" type="button">‹ Prev</button>
-            <span id="expPageLbl">Sheet 1 / 4</span>
-            <button id="expNext" class="cd-mini-btn" type="button">Next ›</button>
+            <button id="expPrev" class="cd-act-chip" type="button">‹ Prev</button>
+            <span id="expPageLbl">1 / 4</span>
+            <button id="expNext" class="cd-act-chip" type="button">Next ›</button>
           </div>
         </div>
       </div>
-
       <div class="cd-dlg-foot">
-        <button id="btnDlSheetPng" class="cd-block-btn blue" type="button">↓ Current Sheet PNG (300 PPI)</button>
-        <button id="btnDlBoxNetPng" class="cd-block-btn amber" type="button">↓ Box Die-Line PNG</button>
-        <button id="btnDlAllZip" class="cd-block-btn violet" type="button">↓ Full Deck ZIP</button>
+        <button id="btnDlSheetPng" class="cd-act-btn blue" type="button">↓ Sheet PNG (300 PPI)</button>
+        <button id="btnDlBoxNetPng" class="cd-act-btn amber" type="button">↓ Box Net PNG</button>
+        <button id="btnDlAllZip" class="cd-act-btn violet" type="button">↓ Full Deck ZIP</button>
       </div>
     </dialog>
   </div>
 
   <script src="vendor/three.min.js"></script>
-  <script type="module" src="studio-app.js?v=2"></script>
+  <script type="module" src="studio-app.js?v=4"></script>
 </body>
 </html>

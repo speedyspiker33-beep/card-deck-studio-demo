@@ -5,7 +5,7 @@
  *  - Tuck Box flat Die-Line net PNG (Cut Lines #ff0066 + Crease/Fold Lines #00a8e8)
  *  - Full Production ZIP bundle
  */
-import { CARD_IN_W, CARD_IN_H } from './deck-data.js?v=1';
+import { CARD_IN_W, CARD_IN_H } from './deck-data.js?v=3';
 
 const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = (n & 1) ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
